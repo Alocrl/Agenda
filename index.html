@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Planner Pro</title>
+  <style>
+    :root{
+      --bg:#f1f5f9;--card:#ffffff;--text:#0f172a;--muted:#64748b;--accent:#6366f1;--border:#e2e8f0
+    }
+    body.dark{
+      --bg:#020617;--card:#020617;--text:#e5e7eb;--muted:#94a3b8;--accent:#818cf8;--border:#1e293b
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;font-family:Inter,system-ui,Arial;background:var(--bg);color:var(--text)}
+    header{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;padding:14px 20px;background:var(--card);border-bottom:1px solid var(--border)}
+    header button{margin-left:6px;border:1px solid var(--border);background:var(--card);color:var(--text);padding:6px 12px;border-radius:8px;cursor:pointer}
+    header button:hover{background:var(--accent);color:#fff}
+    .container{max-width:1200px;margin:auto;padding:20px}
+
+    /* WEEK */
+    .week{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;margin-bottom:20px}
+    .day{background:var(--card);border-radius:14px;padding:10px;text-align:center;cursor:pointer;border:2px solid transparent}
+    .day.active{border-color:var(--accent)}
+    .day small{color:var(--muted)}
+
+    /* TASKS */
+    .tasks{display:grid;grid-template-columns:2fr 1fr;gap:20px}
+    .box{background:var(--card);border-radius:16px;padding:16px;border:1px solid var(--border)}
+    ul{list-style:none;padding:0;margin:0}
+    li{display:flex;justify-content:space-between;align-items:center;padding:6px 0}
+    li.done span{text-decoration:line-through;color:var(--muted)}
+    .left{display:flex;align-items:center;gap:8px}
+    input,select{width:100%;margin-top:6px;padding:8px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+    button.add{margin-top:8px;width:100%;padding:8px;border:none;border-radius:10px;background:var(--accent);color:#fff;font-weight:600}
+
+    /* CALENDAR */
+    .calendar-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+    .calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:12px}
+    .cal-day{background:var(--card);border-radius:14px;padding:10px;min-height:100px;border:1px solid var(--border);cursor:pointer}
+    .cal-day.today{outline:2px solid var(--accent)}
+
+    .hidden{display:none}
+    @media(max-width:900px){.tasks{grid-template-columns:1fr}.week{grid-template-columns:repeat(4,1fr)}}
+  </style>
+</head>
+<body>
+<header>
+  <strong>📅 Planner Pro</strong>
+  <div>
+    <button onclick="toggleTheme()">🌙 / ☀️</button>
+    <button onclick="showPage('main')">Accueil</button>
+    <button onclick="showPage('calendar')">Calendrier</button>
+  </div>
+</header>
+
+<div id="main" class="container">
+  <div class="week" id="week"></div>
+  <div class="tasks">
+    <div class="box">
+      <h3>Tâches du jour</h3>
+      <ul id="dayTasks"></ul>
+      <input id="dayInput" placeholder="Nouvelle tâche" />
+      <select id="dayPriority"><option value="1">Haute</option><option value="2">Moyenne</option><option value="3">Basse</option></select>
+      <button class="add" onclick="addTask(true)">Ajouter</button>
+    </div>
+    <div class="box">
+      <h3>Tâches générales</h3>
+      <ul id="generalTasks"></ul>
+      <input id="generalInput" placeholder="Nouvelle tâche" />
+      <select id="generalPriority"><option value="1">Haute</option><option value="2">Moyenne</option><option value="3">Basse</option></select>
+      <button class="add" onclick="addTask(false)">Ajouter</button>
+    </div>
+  </div>
+</div>
+
+<div id="calendar" class="container hidden">
+  <div class="calendar-header">
+    <button onclick="changeMonth(-1)">◀</button>
+    <h2 id="monthLabel"></h2>
+    <button onclick="changeMonth(1)">▶</button>
+  </div>
+  <div class="calendar" id="calendarView"></div>
+</div>
+
+<script>
+const dayColors=['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6'];
+const today=new Date();
+const state={selected:today.toISOString().slice(0,10),monthOffset:0,tasks:JSON.parse(localStorage.getItem('tasks')||'{}'),general:JSON.parse(localStorage.getItem('general')||'[]'),dark:localStorage.getItem('dark')==='1'};
+if(state.dark) document.body.classList.add('dark');
+const save=()=>{localStorage.setItem('tasks',JSON.stringify(state.tasks));localStorage.setItem('general',JSON.stringify(state.general));localStorage.setItem('dark',state.dark?'1':'0');};
+const toggleTheme=()=>{state.dark=!state.dark;document.body.classList.toggle('dark');save();};
+
+function renderWeek(){week.innerHTML='';const base=new Date(state.selected);const start=new Date(base);start.setDate(base.getDate()-((base.getDay()+6)%7));
+  for(let i=0;i<7;i++){const d=new Date(start);d.setDate(start.getDate()+i);const iso=d.toISOString().slice(0,10);const div=document.createElement('div');
+    div.className='day'+(iso===state.selected?' active':'');div.style.borderTop='6px solid '+dayColors[i];
+    div.innerHTML=`<strong>${d.toLocaleDateString('fr-FR',{weekday:'short'})}</strong><br>${d.getDate()}<br><small>${(state.tasks[iso]||[]).length} tâche(s)</small>`;
+    div.onclick=()=>{state.selected=iso;render();};week.appendChild(div);} }
+
+function renderTasks(){dayTasks.innerHTML='';(state.tasks[state.selected]||[]).sort((a,b)=>a.p-b.p).forEach((t,i)=>{
+  const li=document.createElement('li');li.className=t.done?'done':'';
+  li.innerHTML=`<div class='left'><input type='checkbox' ${t.done?'checked':''} onchange='toggleDone(${i})'><input value="${t.text}" onchange="editTask(${i},this.value)"></div><small>P${t.p}</small>`;
+  dayTasks.appendChild(li);});
+  generalTasks.innerHTML='';state.general.forEach((t,i)=>{const li=document.createElement('li');li.className=t.done?'done':'';
+    li.innerHTML=`<div class='left'><input type='checkbox' ${t.done?'checked':''} onchange='toggleGen(${i})'><input value="${t.text}" onchange="editGen(${i},this.value)"></div><small>P${t.p}</small>`;
+    generalTasks.appendChild(li);});}
+
+function addTask(day){if(day){if(!dayInput.value) return;state.tasks[state.selected]=state.tasks[state.selected]||[];state.tasks[state.selected].push({text:dayInput.value,p:+dayPriority.value,done:false});dayInput.value='';}
+  else{if(!generalInput.value) return;state.general.push({text:generalInput.value,p:+generalPriority.value,done:false});generalInput.value='';}
+  save();render();}
+
+const toggleDone=i=>{state.tasks[state.selected][i].done^=1;save();};
+const toggleGen=i=>{state.general[i].done^=1;save();};
+const editTask=(i,v)=>{state.tasks[state.selected][i].text=v;save();};
+const editGen=(i,v)=>{state.general[i].text=v;save();};
+
+function renderCalendar(){calendarView.innerHTML='';const base=new Date();base.setMonth(base.getMonth()+state.monthOffset);const y=base.getFullYear(),m=base.getMonth();
+  monthLabel.textContent=base.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+  const first=new Date(y,m,1);const start=(first.getDay()+6)%7;for(let i=0;i<start;i++)calendarView.appendChild(document.createElement('div'));
+  for(let d=1;new Date(y,m,d).getMonth()===m;d++){const date=new Date(y,m,d);const iso=date.toISOString().slice(0,10);const div=document.createElement('div');
+    div.className='cal-day'+(iso===today.toISOString().slice(0,10)?' today':'');
+    div.innerHTML=`<strong>${d}</strong><br><small>${(state.tasks[iso]||[]).length} tâche(s)</small>`;
+    div.onclick=()=>{state.selected=iso;showPage('main');render();};calendarView.appendChild(div);} }
+
+function changeMonth(n){state.monthOffset+=n;renderCalendar();}
+function showPage(p){main.classList.toggle('hidden',p!=='main');calendar.classList.toggle('hidden',p!=='calendar');if(p==='calendar')renderCalendar();}
+function render(){renderWeek();renderTasks();}
+render();
+</script>
+</body>
+</html>
